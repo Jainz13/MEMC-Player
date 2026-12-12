@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server settings</title>
+<style>
+:root{--bg:#0d0f14;--card:#171a21;--line:#262a33;--text:#e8e9ec;--dim:#9aa0ab;--accent:#ffb347;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 60px}h1{font-size:24px;margin:8px 0 4px}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:28px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat b{display:block;font-size:22px}.stat span{color:var(--dim);font-size:13px}
+label{display:block;color:var(--dim);font-size:13px;margin:12px 0 4px}input,textarea{width:100%;background:#0f1218;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+textarea{min-height:64px;resize:vertical}button{background:var(--accent);color:#1b1205;border:0;border-radius:999px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}button.small{padding:5px 11px;font-size:13px}
+.muted{color:var(--dim);font-size:13px}.err{color:var(--bad)}.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent)}
+.tor{padding:10px 0;border-top:1px solid var(--line)}.tor:first-child{border-top:0}.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<p><a href="/" style="color:var(--accent);text-decoration:none">← Library</a></p>
+<h1 id="title">MEMC Media Server</h1>
+<div class="muted" id="sub">Loading…</div>
+
+<h2>Library</h2>
+<div class="card">
+  <div class="stats">
+    <div class="stat"><b id="sItems">–</b><span>videos</span></div>
+    <div class="stat"><b id="sMovies">–</b><span>films</span></div>
+    <div class="stat"><b id="sShows">–</b><span>shows</span></div>
+  </div>
+  <p class="muted" id="status"></p>
+  <p class="err" id="error"></p>
+  <div class="row"><button onclick="post('/api/rescan').then(load)">Scan now</button>
+  <button class="ghost" onclick="if(confirm('Match every video on TMDB again?'))post('/api/rematch').then(load)">Match everything again</button></div>
+</div>
+
+<h2>Downloads (Transmission)</h2>
+<div class="card">
+  <div class="row"><input class="grow" id="link" placeholder="Paste a magnet link or .torrent address">
+  <button onclick="addLink()">Add</button></div>
+  <p class="muted" id="trMsg"></p>
+  <div id="torrents"></div>
+</div>
+
+<h2>Settings</h2>
+<div class="card">
+  <label>Name shown in the app</label><input id="name">
+  <label>Media folders (one per line, e.g. /mnt/sda1/Movies)</label><textarea id="media"></textarea>
+  <label>Data folder (library and artwork; put it on the drive)</label><input id="dataDir">
+  <label>TMDB API key <span id="keySet"></span></label><input id="tmdbKey" placeholder="Leave empty to keep the current key" autocomplete="off">
+  <label>Language for titles and descriptions</label><input id="language" placeholder="en-US">
+  <label>Rescan every (minutes)</label><input id="scanMinutes" type="number" min="5">
+  <label>Transmission RPC address (empty = off)</label><input id="trUrl" placeholder="http://127.0.0.1:9091/transmission/rpc">
+  <div class="row"><div class="grow"><label>User</label><input id="trUser" autocomplete="off"></div>
+  <div class="grow"><label>Password <span id="passSet"></span></label><input id="trPass" type="password" placeholder="Leave empty to keep" autocomplete="new-password"></div></div>
+  <label>Download folder (empty = Transmission's own; it is indexed either way)</label><input id="trDir">
+  <p class="err" id="cfgErr"></p>
+  <button onclick="saveCfg()">Save</button>
+</div>
+<p class="muted">Uses the TMDB API but is not endorsed or certified by TMDB.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):'{}'}).then(r=>r.json());
+const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':(n/1e6).toFixed(0)+' MB';
+function ago(ms){if(!ms)return 'never';const s=(Date.now()-ms)/1000;return s<90?'just now':s<5400?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}
+async function load(){
+  const i=await fetch('/api/info').then(r=>r.json());
+  $('title').textContent=i.name;$('sub').textContent='Version '+i.version+' · last scan '+ago(i.lastScan);
+  $('sItems').textContent=i.items;$('sMovies').textContent=i.movies;$('sShows').textContent=i.shows;
+  $('status').textContent=(i.scanning?'Working: '+i.status:'Idle')+' · folders: '+(i.folders.join(', ')||'none set')+(i.tmdb?'':' · no TMDB key yet');
+  $('error').textContent=i.error||'';
+}
+async function loadCfg(){
+  const c=await fetch('/api/config').then(r=>r.json());
+  $('name').value=c.name;$('media').value=(c.media||[]).join('\n');$('dataDir').value=c.dataDir;$('language').value=c.language;
+  $('scanMinutes').value=c.scanMinutes;$('keySet').textContent=c.tmdbKeySet?'(set)':'(not set)';
+  $('trUrl').value=c.transmission.url;$('trUser').value=c.transmission.user;$('trDir').value=c.transmission.downloadDir;
+  $('passSet').textContent=c.transmission.passSet?'(set)':'';
+}
+async function saveCfg(){
+  const r=await post('/api/config',{name:$('name').value,media:$('media').value.split('\n').map(s=>s.trim()).filter(Boolean),
+    dataDir:$('dataDir').value,tmdbKey:$('tmdbKey').value,language:$('language').value,scanMinutes:+$('scanMinutes').value||30,
+    transmission:{url:$('trUrl').value,user:$('trUser').value,pass:$('trPass').value,downloadDir:$('trDir').value}});
+  $('cfgErr').textContent=r.error||(r.restartNeeded?'Saved. Restart the server to use the new data folder.':'Saved.');
+  $('tmdbKey').value='';$('trPass').value='';loadCfg();load();
+}
+async function addLink(){
+  const l=$('link').value.trim();if(!l)return;
+  const r=await post('/api/torrents',{link:l});$('trMsg').textContent=r.error||('Added: '+(r.name||'download'));
+  if(!r.error)$('link').value='';loadTorrents();
+}
+async function act(id,a){if(a==='delete'&&!confirm('Delete the download and its files?'))return;await post('/api/torrents/'+id+'/'+a);loadTorrents()}
+async function loadTorrents(){
+  const r=await fetch('/api/torrents').then(r=>r.json());
+  if(r.error){$('torrents').innerHTML='';$('trMsg').textContent=r.error;return}
+  $('torrents').innerHTML=r.torrents.sort((a,b)=>b.addedDate-a.addedDate).map(t=>{
+    const pct=Math.round(t.percentDone*100),state=t.error?'Error: '+t.errorString:t.status==0?'Paused':t.status>=5?'Done, seeding':t.status>=3?(t.rateDownload/1e6).toFixed(1)+' MB/s · '+(t.eta>0?Math.round(t.eta/60)+' min left':''):'Checking';
+    return `<div class="tor"><div class="row"><div class="grow name">${t.name.replace(/</g,'&lt;')}</div>
+      <button class="ghost small" onclick="act(${t.id},'${t.status==0?'start':'stop'}')">${t.status==0?'Resume':'Pause'}</button>
+      <button class="ghost small" onclick="act(${t.id},'remove')">Remove</button></div>
+      <div class="muted">${pct}% of ${size(t.totalSize)} · ${state}</div><div class="bar"><i style="width:${pct}%"></i></div></div>`}).join('')||'<p class="muted">No downloads.</p>';
+}
+load();loadCfg();loadTorrents();setInterval(load,5000);setInterval(loadTorrents,5000);
+</script>
+</body>
+</html>

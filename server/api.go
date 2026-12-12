@@ -13,6 +13,9 @@ import (
 //go:embed web/index.html
 var indexHTML []byte
 
+//go:embed web/settings.html
+var settingsHTML []byte
+
 var version = "dev"
 
 type server struct {
@@ -35,10 +38,15 @@ func fail(w http.ResponseWriter, code int, msg string) {
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(indexHTML)
-	})
+	page := func(b []byte) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Write(b)
+		}
+	}
+	mux.HandleFunc("GET /{$}", page(indexHTML))
+	mux.HandleFunc("GET /settings", page(settingsHTML))
 	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/library", s.library)
 	mux.HandleFunc("POST /api/progress", s.progress)
