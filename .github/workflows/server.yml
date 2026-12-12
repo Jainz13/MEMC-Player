@@ -1,0 +1,60 @@
+name: Media server (router)
+
+# Builds memc-server for routers and small Linux boxes and publishes it with its install script
+# to the "server" pre-release:
+#   wget -O- https://github.com/Jainz13/MEMC-Player/releases/download/server/install.sh | sh
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - ".github/workflows/server.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: server
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Test
+        working-directory: server
+        run: go vet ./... && go test ./...
+      - name: Build
+        working-directory: server
+        run: |
+          V="1.0.${{ github.run_number }}"
+          mkdir -p out
+          build() { CGO_ENABLED=0 GOOS=linux "$@" go build -trimpath -ldflags "-s -w -X main.version=$V" -o "out/$OUTNAME" .; }
+          OUTNAME=memc-server-linux-arm64 build env GOARCH=arm64
+          OUTNAME=memc-server-linux-armv7 build env GOARCH=arm GOARM=7
+          OUTNAME=memc-server-linux-amd64 build env GOARCH=amd64
+          OUTNAME=memc-server-linux-mipsle build env GOARCH=mipsle GOMIPS=softfloat
+          cp dist/install.sh dist/memc-server.init out/
+          ls -la out
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: server
+          name: MEMC Media Server ${{ env.V }} (router)
+          prerelease: true
+          make_latest: false
+          body: |
+            Media library server for MEMC Player, for OpenWrt routers (and other Linux boxes).
+            Install or update on the router (SSH):
+
+                wget -O- https://github.com/Jainz13/MEMC-Player/releases/download/server/install.sh | sh
+
+            Then open http://<router>:8642 to add your TMDB key.
+          files: server/out/*

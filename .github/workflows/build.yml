@@ -6,7 +6,9 @@ on:
     # Model-conversion tooling doesn't change the app.
     paths-ignore:
       - "tools/**"
+      - "server/**"
       - ".github/workflows/npu-model.yml"
+      - ".github/workflows/server.yml"
   workflow_dispatch:
 
 permissions:
