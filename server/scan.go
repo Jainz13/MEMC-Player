@@ -77,6 +77,27 @@ func (s *Scanner) loop() {
 	}
 }
 
+const minVideoSize = 20 << 20
+
+// isTransportStream checks for the MPEG-TS sync byte (0x47) every 188 bytes (192 in m2ts).
+func isTransportStream(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b := make([]byte, 192*3)
+	if _, err := f.ReadAt(b, 0); err != nil {
+		return false
+	}
+	for _, step := range []struct{ off, size int }{{0, 188}, {4, 192}} {
+		if b[step.off] == 0x47 && b[step.off+step.size] == 0x47 && b[step.off+2*step.size] == 0x47 {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Scanner) missingRoot() bool {
 	for _, r := range s.roots() {
 		if _, err := os.Stat(r); err != nil {
@@ -146,8 +167,12 @@ func (s *Scanner) scan() {
 			if err != nil {
 				return nil
 			}
-			// Skip samples.
-			if info.Size() < 150<<20 && strings.Contains(strings.ToLower(name), "sample") {
+			// Skip samples, and small clips that come with apps (intro videos, icons).
+			if info.Size() < minVideoSize || (info.Size() < 150<<20 && strings.Contains(strings.ToLower(name), "sample")) {
+				return nil
+			}
+			// ".ts" is also TypeScript source code: only real MPEG transport streams count.
+			if e := extOf(name); (e == "ts" || e == "m2ts" || e == "mts") && !isTransportStream(p) {
 				return nil
 			}
 			mod := info.ModTime().UnixMilli()

@@ -127,10 +127,31 @@ func pickBest(hits []searchHit, title string, year int) int64 {
 	return hits[0].ID
 }
 
+// shorterTitles: "OtherLife - Sci-Fi" -> "OtherLife", for names that carry a genre or tagline.
+func shorterTitles(title string) []string {
+	out := []string{title}
+	for _, sep := range []string{" - ", " – ", ": "} {
+		if i := strings.Index(title, sep); i > 1 {
+			out = append(out, strings.TrimSpace(title[:i]))
+		}
+	}
+	return out
+}
+
 func findMovie(title string, year int) (int64, error) {
 	if title == "" {
 		return 0, nil
 	}
+	for _, t := range shorterTitles(title) {
+		id, err := findMovieOnce(t, year)
+		if err != nil || id != 0 {
+			return id, err
+		}
+	}
+	return 0, nil
+}
+
+func findMovieOnce(title string, year int) (int64, error) {
 	hits, err := search(false, title, year)
 	if err != nil {
 		return 0, err
@@ -161,6 +182,13 @@ func findShow(title string, year int) (int64, error) {
 	if len(hits) == 0 && year > 0 {
 		if hits, err = search(true, title, 0); err != nil {
 			return 0, err
+		}
+	}
+	if len(hits) == 0 {
+		for _, t := range shorterTitles(title)[1:] {
+			if hits, err = search(true, t, 0); err != nil || len(hits) > 0 {
+				break
+			}
 		}
 	}
 	if len(hits) == 0 {

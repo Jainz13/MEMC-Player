@@ -62,6 +62,14 @@ func main() {
 	}
 	lib := newLibrary(c.DataDir)
 	lib.load()
+	// Look up again, after a restart or update, what TMDB didn't find before.
+	lib.mu.Lock()
+	for _, it := range lib.Items {
+		if it.Match == MatchNotFound {
+			it.Match = MatchPending
+		}
+	}
+	lib.mu.Unlock()
 	go lib.saver()
 
 	sc := newScanner(lib)
