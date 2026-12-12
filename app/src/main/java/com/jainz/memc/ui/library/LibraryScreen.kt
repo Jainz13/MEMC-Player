@@ -130,6 +130,8 @@ fun LibraryScreen(nav: NavController) {
         item { DownloadsSection() }
         if (!BuildConfig.TV) item { ExportsSection() }
 
+        item { MediaServerSection(nav, folders.filter { it.sourceId == com.jainz.memc.data.server.MediaServer.SOURCE_ID }) }
+
         item { SectionTitle("Network shares", Modifier.padding(top = 12.dp)) }
         items(sources, key = { "s${it.id}" }) { s ->
             SourceRow(
@@ -295,7 +297,7 @@ private fun IconTile(icon: ImageVector) {
 }
 
 @Composable
-private fun NavRow(
+internal fun NavRow(
     icon: ImageVector, title: String, subtitle: String,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
@@ -318,7 +320,7 @@ private fun NavRow(
 }
 
 @Composable
-private fun SubScreen(title: String, subtitle: String?, nav: NavController, content: @Composable () -> Unit) {
+internal fun SubScreen(title: String, subtitle: String?, nav: NavController, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }

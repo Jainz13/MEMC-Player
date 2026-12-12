@@ -53,6 +53,13 @@ class Settings(context: Context) {
     /** Metadata language, e.g. en-US, ar-SA, hi-IN. */
     val language = string("language", "en-US")
     val scanOnStart = bool("scan_on_start", true)
+    /** MEMC Media Server on the router, e.g. http://192.168.8.1:8642 ("" = none). */
+    val mediaServer = string("media_server", "")
+    /** Library revision of the media server this phone last synced. */
+    val mediaServerRev = long("media_server_rev", 0L)
+    /** Looked for the media server once already (it is not searched for on every start). */
+    val mediaServerProbed = bool("media_server_probed", false)
+    val mediaServerError = string("media_server_error", "")
     val indexDevice = bool("index_device", true)
     val lastScanAt = long("last_scan_at", 0L)
     val autoPlayNext = bool("auto_play_next", true)

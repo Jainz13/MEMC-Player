@@ -1,5 +1,7 @@
 package com.jainz.memc.data.scan
 
+import com.jainz.memc.core.DebugRecorder
+
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -35,6 +37,23 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             } else {
                 scanner.clearDevice()
                 g.settings.deviceScanInfo.set("Phone videos are turned off in Settings")
+            }
+            // The media server on the router: found by itself the first time, then synced.
+            if (g.settings.mediaServer.value.isEmpty() && !g.settings.mediaServerProbed.value) {
+                g.settings.mediaServerProbed.set(true)
+                com.jainz.memc.data.server.MediaServer.discover(applicationContext)?.let {
+                    com.jainz.memc.data.server.MediaServer.connect(g, it)
+                    DebugRecorder.event("server", "Found the media server at $it")
+                }
+            }
+            if (g.settings.mediaServer.value.isNotEmpty()) {
+                setProgress(workDataOf(KEY_STAGE to "Syncing the media server"))
+                try {
+                    com.jainz.memc.data.server.MediaServer.sync(g)
+                    g.settings.mediaServerError.set("")
+                } catch (e: Exception) {
+                    g.settings.mediaServerError.set("Can't reach the media server (${e.message ?: e.javaClass.simpleName})")
+                }
             }
             for (src in g.db.sources().all().filter { it.indexed }) {
                 setProgress(workDataOf(KEY_STAGE to "Scanning ${src.name}"))

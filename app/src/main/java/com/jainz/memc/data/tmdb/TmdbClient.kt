@@ -17,8 +17,14 @@ import java.io.IOException
 object Tmdb {
     const val ATTRIBUTION = "This product uses the TMDB API but is not endorsed or certified by TMDB."
 
+    /**
+     * Picture address for a TMDB image path. Libraries synced from the media server store
+     * "http://router:8642/art/{size}/abc.jpg" instead, so artwork comes from the router's drive.
+     */
     fun img(path: String?, size: String = "w342"): String? =
-        path?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/$size$it" }
+        path?.takeIf { it.isNotBlank() }?.let {
+            if (it.startsWith("http")) it.replace("{size}", size) else "https://image.tmdb.org/t/p/$size$it"
+        }
 
     fun poster(path: String?) = img(path, "w342")
     fun posterLarge(path: String?) = img(path, "w500")

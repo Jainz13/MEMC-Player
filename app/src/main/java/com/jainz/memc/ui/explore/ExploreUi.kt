@@ -90,8 +90,31 @@ import kotlinx.coroutines.launch
 
 // ---- Handing a link to another app ----------------------------------------------------------------
 
-/** Opens a magnet link (or .torrent address) in whatever torrent app is installed. */
+/**
+ * A release was tapped: with the media server on the router (and its Transmission), the link
+ * goes straight there and downloads into the library; otherwise it opens in a torrent app.
+ */
 internal fun openLink(context: Context, link: String) {
+    val g = com.jainz.memc.MemcApp.graph
+    if (g.settings.mediaServer.value.isNotEmpty()) {
+        g.scope.launch {
+            val result = runCatching { com.jainz.memc.data.server.MediaServer.addTorrent(g, link) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                result.onSuccess { name ->
+                    Toast.makeText(context, "Sent to Transmission on the router" + (if (name.isNotBlank()) ": $name" else ""), Toast.LENGTH_LONG).show()
+                }.onFailure { e ->
+                    Toast.makeText(context, "Router: ${e.message}. Opening in a torrent app instead.", Toast.LENGTH_LONG).show()
+                    openInApp(context, link)
+                }
+            }
+        }
+        return
+    }
+    openInApp(context, link)
+}
+
+/** Opens a magnet link (or .torrent address) in whatever torrent app is installed. */
+internal fun openInApp(context: Context, link: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: Exception) {

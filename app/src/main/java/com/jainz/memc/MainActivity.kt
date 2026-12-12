@@ -115,6 +115,7 @@ object Routes {
     const val SOURCES = "sources"
     const val EXPLORE = "explore"
     const val BACKUP = "backup"
+    const val TORRENTS = "torrents"
     fun discover(kind: String, catalog: String) = "discover?k=$kind&c=$catalog"
     /** Sources for one title: [query] is what to search for, [title] what to show on top. */
     fun releases(title: String, query: String, tv: Boolean) =
@@ -254,6 +255,7 @@ private fun AppRoot() {
                 }
                 composable(Routes.SOURCES) { SourcesScreen(nav) }
                 composable(Routes.BACKUP) { com.jainz.memc.ui.transfer.BackupScreen(nav) }
+                composable(Routes.TORRENTS) { com.jainz.memc.ui.library.TorrentsScreen(nav) }
                 composable(
                     "discover?k={k}&c={c}",
                     arguments = listOf(

@@ -19,7 +19,9 @@ object VideoFiles {
 
     /** "the phone" or the share's name, for confirmation texts. */
     suspend fun place(video: VideoEntity): String =
-        if (video.uri.startsWith("smb://")) {
+        if (video.sourceId == com.jainz.memc.data.server.MediaServer.SOURCE_ID) {
+            "the media server"
+        } else if (video.uri.startsWith("smb://")) {
             MemcApp.graph.db.sources().get(video.sourceId)?.name?.let { "the network share \"$it\"" } ?: "the network share"
         } else "this phone"
 
@@ -38,7 +40,9 @@ object VideoFiles {
                 }
                 "file" -> deleteLocal(context, File(uri.path ?: ""))
                 "content" -> deleteContent(context, uri)
-                else -> "This kind of file can't be deleted from here"
+                else -> if (video.sourceId == com.jainz.memc.data.server.MediaServer.SOURCE_ID) {
+                    "Files on the media server are deleted on the router's drive (or from Downloads)"
+                } else "This kind of file can't be deleted from here"
             }
         } catch (e: Exception) {
             SmbPool.friendlyError(e)

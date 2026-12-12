@@ -523,9 +523,23 @@ class PlayerActivity : ComponentActivity() {
         val pos = player.currentPosition
         val watched = finished || pos >= dur * 0.93
         // App-wide scope so the final save still runs while the activity is being destroyed.
+        val force = finished || watched || !player.isPlaying
         g.scope.launch {
-            g.db.videos().savePlayback(id, if (watched) 0 else pos, dur, System.currentTimeMillis(), watched)
+            val at = System.currentTimeMillis()
+            g.db.videos().savePlayback(id, if (watched) 0 else pos, dur, at, watched)
+            reportToServer(id, if (watched) 0 else pos, dur, watched, at, force)
         }
+    }
+
+    private var lastServerReport = 0L
+
+    /** Files from the media server: tell it too, so the TV or another phone resumes from here. */
+    private suspend fun reportToServer(id: Long, pos: Long, dur: Long, watched: Boolean, at: Long, force: Boolean) {
+        if (g.settings.mediaServer.value.isEmpty()) return
+        if (!force && at - lastServerReport < 15_000) return
+        lastServerReport = at
+        val uri = g.db.videos().get(id)?.uri ?: return
+        com.jainz.memc.data.server.MediaServer.reportProgress(g, uri, pos, dur, watched, at)
     }
 
     /** Saves a position for an item that is no longer current, using the duration stored for it. */
@@ -536,7 +550,9 @@ class PlayerActivity : ComponentActivity() {
             if (dur <= 0) return@launch
             // Skipping on during the credits counts as watched.
             val watched = pos >= dur * 0.90
-            g.db.videos().savePlayback(id, if (watched) 0 else pos, dur, System.currentTimeMillis(), watched)
+            val at = System.currentTimeMillis()
+            g.db.videos().savePlayback(id, if (watched) 0 else pos, dur, at, watched)
+            reportToServer(id, if (watched) 0 else pos, dur, watched, at, force = true)
         }
     }
 
