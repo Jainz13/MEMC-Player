@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs (or updates) MEMC Media Server on an OpenWrt router.
+# Installs (or updates) Jainz Media on an OpenWrt router.
 #   wget -O- https://github.com/Jainz13/MEMC-Player/releases/download/server/install.sh | sh
 set -e
 BASE="https://github.com/Jainz13/MEMC-Player/releases/download/server"
@@ -31,7 +31,7 @@ if [ ! -f /etc/memc-server.json ]; then
 	if [ -n "$DRIVE" ]; then
 		cat > /etc/memc-server.json <<JSON
 {
-  "name": "MEMC Media Server",
+  "name": "Jainz Media",
   "port": 8642,
   "media": ["$DRIVE"],
   "dataDir": "$DRIVE/.memc-server",
@@ -59,5 +59,5 @@ grep -qx /etc/memc-server.json /etc/sysupgrade.conf 2>/dev/null || echo /etc/mem
 IP=$(uci -q get network.lan.ipaddr 2>/dev/null || echo "router-ip")
 IP=${IP%%/*}
 echo
-echo "MEMC Media Server is running: http://$IP:8642"
+echo "Jainz Media is running: http://$IP:8642"
 echo "Open that page to add your TMDB key; MEMC Player finds the server by itself."

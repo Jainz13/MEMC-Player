@@ -13,18 +13,19 @@ import (
 type Config struct {
 	Name     string   `json:"name"`
 	Port     int      `json:"port"`
-	Listen   string   `json:"listen"`    // address to listen on; empty = all (the router's firewall keeps WAN out)
-	Media    []string `json:"media"`     // folders to index
-	DataDir  string   `json:"dataDir"`   // library file and artwork cache (put it on the USB drive)
-	TmdbKey  string   `json:"tmdbKey"`   // v3 key or v4 read token
-	Language string   `json:"language"`  // e.g. en-US
+	Listen   string   `json:"listen"`   // address to listen on; empty = all (the router's firewall keeps WAN out)
+	Media    []string `json:"media"`    // folders to index
+	DataDir  string   `json:"dataDir"`  // library file and artwork cache (put it on the USB drive)
+	TmdbKey  string   `json:"tmdbKey"`  // v3 key or v4 read token
+	Language string   `json:"language"` // e.g. en-US
 	ScanMin  int      `json:"scanMinutes"`
+	Sources  []string `json:"sources,omitempty"` // Explore source providers switched on; empty = the defaults
 
 	Transmission TransmissionConfig `json:"transmission"`
 }
 
 type TransmissionConfig struct {
-	URL         string `json:"url"`         // e.g. http://127.0.0.1:9091/transmission/rpc; empty = off
+	URL         string `json:"url"` // e.g. http://127.0.0.1:9091/transmission/rpc; empty = off
 	User        string `json:"user"`
 	Pass        string `json:"pass"`
 	DownloadDir string `json:"downloadDir"` // empty = Transmission's own setting
@@ -38,7 +39,7 @@ var (
 
 func defaults() Config {
 	return Config{
-		Name:     "MEMC Media Server",
+		Name:     "Jainz Media",
 		Port:     8642,
 		Language: "en-US",
 		ScanMin:  30,

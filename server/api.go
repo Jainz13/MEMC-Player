@@ -4,7 +4,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -12,9 +14,6 @@ import (
 
 //go:embed web/index.html
 var indexHTML []byte
-
-//go:embed web/settings.html
-var settingsHTML []byte
 
 var version = "dev"
 
@@ -46,7 +45,7 @@ func (s *server) routes() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /{$}", page(indexHTML))
-	mux.HandleFunc("GET /settings", page(settingsHTML))
+	mux.HandleFunc("GET /settings", page(indexHTML)) // the page opens its Settings screen
 	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/library", s.library)
 	mux.HandleFunc("POST /api/progress", s.progress)
@@ -67,6 +66,11 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /v/{id}/{name}", s.stream)
 	mux.HandleFunc("HEAD /v/{id}/{name}", s.stream)
 	mux.HandleFunc("GET /art/{size}/{name}", s.art)
+	mux.HandleFunc("GET /m3u/{id}/{name}", s.playlist)
+	mux.HandleFunc("GET /api/explore", s.exploreList)
+	mux.HandleFunc("GET /api/explore/search", s.exploreSearch)
+	mux.HandleFunc("GET /api/sources", s.sources)
+	mux.HandleFunc("GET /api/providers", s.providerList)
 	return mux
 }
 
@@ -148,6 +152,29 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, it.File, st.ModTime(), f)
 }
 
+// playlist gives a one-line .m3u for a video, so a computer opens it in its own video player
+// (VLC, MPC-HC, PotPlayer, IINA…) instead of the browser.
+func (s *server) playlist(w http.ResponseWriter, r *http.Request) {
+	it := s.lib.item(r.PathValue("id"))
+	if it == nil {
+		http.NotFound(w, r)
+		return
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	u := scheme + "://" + r.Host + "/v/" + it.ID + "/" + url.PathEscape(it.File)
+	title := strings.NewReplacer("\n", " ", "\r", " ").Replace(r.URL.Query().Get("title"))
+	if title == "" {
+		title = it.File
+	}
+	name := strings.TrimSuffix(it.File, filepath.Ext(it.File)) + ".m3u"
+	w.Header().Set("Content-Type", "audio/x-mpegurl")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(name, `"`, "")+`"`)
+	w.Write([]byte("#EXTM3U\n#EXTINF:-1," + title + "\n" + u + "\n"))
+}
+
 func mimeOf(name string) string {
 	switch extOf(name) {
 	case "mkv", "mk3d":
@@ -181,7 +208,7 @@ func (s *server) getConfig(w http.ResponseWriter, r *http.Request) {
 	// Secrets are never sent back, only whether they are set.
 	out := map[string]any{
 		"name": c.Name, "port": c.Port, "media": c.Media, "dataDir": c.DataDir, "language": c.Language,
-		"scanMinutes": c.ScanMin, "tmdbKeySet": c.TmdbKey != "",
+		"scanMinutes": c.ScanMin, "tmdbKeySet": c.TmdbKey != "", "version": version,
 		"transmission": map[string]any{
 			"url": c.Transmission.URL, "user": c.Transmission.User, "passSet": c.Transmission.Pass != "",
 			"downloadDir": c.Transmission.DownloadDir,
@@ -197,6 +224,7 @@ func (s *server) setConfig(w http.ResponseWriter, r *http.Request) {
 		DataDir      *string   `json:"dataDir"`
 		Language     *string   `json:"language"`
 		ScanMin      *int      `json:"scanMinutes"`
+		Sources      *[]string `json:"sources"`
 		TmdbKey      *string   `json:"tmdbKey"`
 		Transmission *struct {
 			URL         *string `json:"url"`
@@ -227,6 +255,12 @@ func (s *server) setConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ScanMin != nil {
 		c.ScanMin = *in.ScanMin
+	}
+	if in.Sources != nil {
+		c.Sources = append([]string{}, *in.Sources...)
+		if len(c.Sources) == 0 {
+			c.Sources = []string{"none"} // all switched off, not "back to the defaults"
+		}
 	}
 	if t := in.Transmission; t != nil {
 		set(&c.Transmission.URL, t.URL)
