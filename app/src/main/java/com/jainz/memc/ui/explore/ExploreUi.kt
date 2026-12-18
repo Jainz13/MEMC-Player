@@ -1,5 +1,7 @@
 package com.jainz.memc.ui.explore
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -199,7 +201,7 @@ fun ReleasesScreen(nav: NavController, title: String, startQuery: String, tv: Bo
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Palette.Accent) }
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -349,7 +351,7 @@ fun SourcesScreen(nav: NavController) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (open != null) open = null else nav.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Palette.Accent)
             }
             Text(feed?.name ?: "Sources", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (feed == null) IconButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "Add source") }

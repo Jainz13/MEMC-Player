@@ -235,13 +235,17 @@ object MediaServer {
                 })
             }
 
-            val existing = videos.bySource(SOURCE_ID).associateBy { it.uri }
+            // Matched by the server's id for the file, not the whole link: when the router is
+            // reached at another address (Wi-Fi vs Tailscale, a new IP) the entry, and where you
+            // stopped in it, must stay the same instead of being dropped and added again.
+            val existing = videos.bySource(SOURCE_ID).associateBy { serverItemId(it.uri) }
             val seen = HashSet<String>()
             for (i in 0 until items.length()) {
                 val it = items.getJSONObject(i)
-                val uri = "$base/v/${it.getString("id")}/${Uri.encode(it.optString("file"))}"
-                seen += uri
-                val old = existing[uri]
+                val itemId = it.getString("id")
+                val uri = "$base/v/$itemId/${Uri.encode(it.optString("file"))}"
+                seen += itemId
+                val old = existing[itemId]
                 val match = it.optInt("match")
                 val movieId = it.optLong("movieId").takeIf { id -> id > 0 }
                 val showId = it.optLong("showId").takeIf { id -> id > 0 }
@@ -282,10 +286,10 @@ object MediaServer {
             }
             val gone = ArrayList<Long>()
             if (full) {
-                existing.values.filter { it.uri !in seen }.forEach { gone += it.id }
+                existing.values.filter { serverItemId(it.uri) !in seen }.forEach { gone += it.id }
             } else {
                 val ids = (0 until deleted.length()).map { deleted.getString(it) }.toHashSet()
-                existing.values.filter { v -> v.uri.substringAfter("/v/").substringBefore('/') in ids }.forEach { gone += it.id }
+                existing.values.filter { v -> serverItemId(v.uri) in ids }.forEach { gone += it.id }
             }
             gone.chunked(500).forEach { videos.deleteIds(it) }
             if (gone.isNotEmpty()) {
@@ -305,6 +309,9 @@ object MediaServer {
             val p = line.split("|")
             if (p.size >= 3 && p[2].startsWith("/")) "${p[0]}|${p[1]}|$art${p[2]}" else line
         }
+
+    /** The server's id for a file, from its link (http://router:port/v/ID/name.mkv). */
+    private fun serverItemId(uri: String): String = uri.substringAfter("/v/").substringBefore('/')
 
     /** Tells the server where playback stopped, so other devices resume from there. */
     suspend fun reportProgress(g: AppGraph, uri: String, pos: Long, dur: Long, watched: Boolean, at: Long) {

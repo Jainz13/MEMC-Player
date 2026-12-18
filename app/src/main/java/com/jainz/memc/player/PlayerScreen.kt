@@ -1,5 +1,7 @@
 package com.jainz.memc.player
 
+import com.jainz.memc.ui.theme.IosSwitch
+
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.PhotoSizeSelectActual
@@ -1224,7 +1226,7 @@ private fun VideoTab(
                     color = Palette.TextDim,
                 )
             }
-            Switch(checked = picture.autoHdr, onCheckedChange = { onPictureChange(boost, it) })
+            IosSwitch(checked = picture.autoHdr, onCheckedChange = { onPictureChange(boost, it) })
         }
 
         }
@@ -1260,7 +1262,7 @@ private fun VideoTab(
                     color = if (memc.active && on) Palette.Accent else Palette.TextDim,
                 )
             }
-            Switch(
+            IosSwitch(
                 checked = on && memcAvailable,
                 enabled = memcAvailable,
                 onCheckedChange = {
@@ -1305,7 +1307,7 @@ private fun VideoTab(
         val statsOn by MemcApp.graph.settings.showStats.flow.collectAsStateWithLifecycle()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Show load and temperature while playing", style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
-            Switch(checked = statsOn, onCheckedChange = { MemcApp.graph.settings.showStats.set(it) })
+            IosSwitch(checked = statsOn, onCheckedChange = { MemcApp.graph.settings.showStats.set(it) })
         }
         Text(
             "CPU is this app's share of all cores. GPU is the time the graphics chip spends on this video " +

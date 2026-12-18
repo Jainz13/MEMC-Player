@@ -118,10 +118,7 @@ fun SettingsScreen(nav: NavController) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
-            Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Text("Settings", style = MaterialTheme.typography.headlineSmall)
-            }
+            com.jainz.memc.ui.components.LargeTitleHeader("Settings", onBack = { nav.popBackStack() })
         }
 
         if (crash != null) {
@@ -347,7 +344,7 @@ fun SettingsScreen(nav: NavController) {
                             color = Palette.TextDim,
                         )
                     }
-                    Switch(checked = memcOn, onCheckedChange = { st.memcEnabled.set(it) })
+                    IosSwitch(checked = memcOn, onCheckedChange = { st.memcEnabled.set(it) })
                 }
                 Text("Target frame rate", style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -559,7 +556,7 @@ private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChan
             Text(title, style = MaterialTheme.typography.bodyMedium)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
         }
-        Switch(checked, onCheckedChange = null)
+        IosSwitch(checked, onCheckedChange = null)
     }
 }
 

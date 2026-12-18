@@ -1,5 +1,7 @@
 package com.jainz.memc.player
 
+import com.jainz.memc.ui.theme.IosSwitch
+
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -138,12 +140,12 @@ fun ThreeDSection(ui: ThreeDUi) {
                         color = Palette.TextFaint,
                     )
                 }
-                Switch(checked = ui.autoHdr, onCheckedChange = { ui.onAutoHdr(it) })
+                IosSwitch(checked = ui.autoHdr, onCheckedChange = { ui.onAutoHdr(it) })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Swap left and right eye", color = Color.White, modifier = Modifier.weight(1f))
                 var swap by remember { mutableStateOf(stereo.swapEyes) }
-                Switch(checked = swap, onCheckedChange = { swap = it; stereo.swapEyes = it; ui.onSwap(it) })
+                IosSwitch(checked = swap, onCheckedChange = { swap = it; stereo.swapEyes = it; ui.onSwap(it) })
             }
         }
         val export = ui.onExport3d

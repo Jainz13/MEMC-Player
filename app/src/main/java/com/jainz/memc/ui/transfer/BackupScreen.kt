@@ -1,5 +1,9 @@
 package com.jainz.memc.ui.transfer
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+
+import com.jainz.memc.ui.theme.IosSwitch
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -96,7 +100,7 @@ fun BackupScreen(nav: NavController) {
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Palette.Accent) }
             Text("Automatic backup", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (rules.isNotEmpty()) {
                 TextButton(enabled = !busy, onClick = {
@@ -217,7 +221,7 @@ private fun RuleCard(
                     color = Palette.TextDim,
                 )
             }
-            Switch(checked = rule.enabled, onCheckedChange = { onChange(rule.copy(enabled = it)) })
+            IosSwitch(checked = rule.enabled, onCheckedChange = { onChange(rule.copy(enabled = it)) })
         }
         if (rule.lastRunAt > 0) {
             Text(
@@ -256,6 +260,6 @@ private fun OptionRow(title: String, subtitle: String?, checked: Boolean, onChan
             Text(title, style = MaterialTheme.typography.bodyMedium)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.TextFaint)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        IosSwitch(checked = checked, onCheckedChange = onChange)
     }
 }

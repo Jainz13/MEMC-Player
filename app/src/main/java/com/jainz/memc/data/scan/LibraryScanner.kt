@@ -277,7 +277,9 @@ class LibraryScanner(private val context: Context, private val g: AppGraph) {
             .map { it.id }
 
         if (inserts.isNotEmpty()) videos.insertAll(inserts)
-        if (updates.isNotEmpty()) videos.updateAll(updates)
+        // Only the file details change: a full-row write here would put back the watch progress
+        // read when the scan started, wiping any position saved while it ran.
+        updates.forEach { videos.updateFile(it.id, it.uri, it.size, it.modified, it.fileName) }
         if (removed.isNotEmpty()) removed.chunked(500).forEach { videos.deleteIds(it) }
         if (removed.isNotEmpty()) {
             g.db.meta().pruneMovies()

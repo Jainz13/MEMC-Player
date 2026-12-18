@@ -9,6 +9,15 @@ on:
       - "server/**"
       - ".github/workflows/npu-model.yml"
       - ".github/workflows/server.yml"
+  # Test builds for pull requests: published as a pre-release (never marked latest), so a
+  # change can be tried on the phone before it is merged.
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "tools/**"
+      - "server/**"
+      - ".github/workflows/npu-model.yml"
+      - ".github/workflows/server.yml"
   workflow_dispatch:
 
 permissions:
@@ -24,6 +33,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Pull requests: build the branch itself, not GitHub's temporary merge commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - uses: actions/setup-java@v4
         with:
@@ -107,3 +119,17 @@ jobs:
             Android TV / Google TV / Fire TV boxes (Android 7+): MEMC-Player-TV-0.1.${{ github.run_number }}.apk (library and player only).
           files: out/*.apk
           make_latest: true
+
+      - name: Publish test build
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-pr${{ github.event.pull_request.number }}-${{ github.run_number }}
+          target_commitish: ${{ github.event.pull_request.head.sha }}
+          name: MEMC Player 0.1.${{ github.run_number }} (test build, PR ${{ github.event.pull_request.number }})
+          body: |
+            Test build of pull request #${{ github.event.pull_request.number }} (${{ github.event.pull_request.title }}), commit ${{ github.event.pull_request.head.sha }}. Not merged yet.
+            Phones: MEMC-Player-0.1.${{ github.run_number }}.apk. TV boxes: MEMC-Player-TV-0.1.${{ github.run_number }}.apk.
+          files: out/*.apk
+          prerelease: true
+          make_latest: false

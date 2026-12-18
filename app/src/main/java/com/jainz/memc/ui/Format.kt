@@ -23,9 +23,11 @@ object Format {
         return if (h > 0) "${h}h ${m}m" else "${m}m"
     }
 
-    fun left(v: VideoEntity): String? {
-        if (v.durationMs <= 0 || v.positionMs <= 0) return null
-        val left = ((v.durationMs - v.positionMs) / 60000).coerceAtLeast(1)
+    fun left(v: VideoEntity): String? = leftMs(v.positionMs, v.durationMs)
+
+    fun leftMs(positionMs: Long, durationMs: Long): String? {
+        if (durationMs <= 0 || positionMs <= 0) return null
+        val left = ((durationMs - positionMs) / 60000).coerceAtLeast(1)
         return if (left >= 60) "${left / 60}h ${left % 60}m left" else "${left}m left"
     }
 

@@ -70,6 +70,9 @@ interface VideoDao {
     @Update
     suspend fun updateAll(list: List<VideoEntity>)
 
+    @Query("UPDATE videos SET uri = :uri, size = :size, modified = :modified, fileName = :fileName WHERE id = :id")
+    suspend fun updateFile(id: Long, uri: String, size: Long, modified: Long, fileName: String)
+
     @Query("DELETE FROM videos WHERE id IN (:ids)")
     suspend fun deleteIds(ids: List<Long>)
 
@@ -117,7 +120,7 @@ interface VideoDao {
 
     // ---- Library views ----
 
-    @Query(CARD_SELECT + " WHERE v.positionMs > 30000 AND v.watched = 0 ORDER BY v.lastPlayedAt DESC LIMIT 20")
+    @Query(CARD_SELECT + " WHERE v.positionMs >= 10000 AND v.watched = 0 ORDER BY v.lastPlayedAt DESC LIMIT 20")
     fun continueWatching(): Flow<List<VideoCard>>
 
     @Query(CARD_SELECT + " WHERE v.kind = 2 AND v.showId IS NOT NULL ORDER BY v.addedAt DESC LIMIT 30")

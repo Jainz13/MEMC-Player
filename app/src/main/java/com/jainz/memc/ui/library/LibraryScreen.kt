@@ -1,5 +1,7 @@
 package com.jainz.memc.ui.library
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import com.jainz.memc.ui.components.tvFocusRing
@@ -323,7 +325,7 @@ internal fun NavRow(
 internal fun SubScreen(title: String, subtitle: String?, nav: NavController, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Palette.Accent) }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {

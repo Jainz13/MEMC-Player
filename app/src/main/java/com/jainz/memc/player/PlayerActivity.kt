@@ -49,6 +49,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.jainz.memc.MemcApp
+import com.jainz.memc.core.PlayHistory
 import com.jainz.memc.data.db.VideoEntity
 import com.jainz.memc.data.scan.NameParser
 import com.jainz.memc.ui.Format
@@ -72,6 +73,9 @@ class PlayerActivity : ComponentActivity() {
     /** Video ids for each playlist entry (null for files outside the library). */
     private var playlistIds: List<Long?> = emptyList()
     private val techSaved = HashSet<Long>()
+    /** Where playback was when Android closed the app in the background (restored on return). */
+    private var restoredIndex = -1
+    private var restoredPosMs = -1L
 
     // ---- MEMC ----
     private lateinit var memc: MemcControl
@@ -83,6 +87,10 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let {
+            restoredIndex = it.getInt(STATE_INDEX, -1)
+            restoredPosMs = it.getLong(STATE_POS, -1L)
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= 30) {
             window.attributes = window.attributes.apply {
@@ -324,16 +332,32 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        saveProgress()
+        saveProgress(final = true)
+        // A new video was picked: nothing from an earlier session applies to it.
+        restoredIndex = -1
+        restoredPosMs = -1L
+        setIntent(intent)
         load(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // If Android closes the app while it is in the background, the player comes back here.
+        if (::player.isInitialized && player.mediaItemCount > 0) {
+            outState.putInt(STATE_INDEX, player.currentMediaItemIndex)
+            outState.putLong(STATE_POS, player.currentPosition)
+        }
     }
 
     private fun load(intent: Intent) {
         lifecycleScope.launch {
-            val fromStart = intent.getBooleanExtra(EXTRA_FROM_START, false)
+            // "Play from the beginning" applies once: coming back to the app later resumes.
+            val fromStart = intent.getBooleanExtra(EXTRA_FROM_START, false) && restoredPosMs < 0
+            intent.removeExtra(EXTRA_FROM_START)
             val videoId = intent.getLongExtra(EXTRA_VIDEO_ID, -1L)
             val explicitUri = intent.getStringExtra(EXTRA_URI) ?: intent.data?.toString()
             val explicitTitle = intent.getStringExtra(EXTRA_TITLE)
+            keepAccess(intent)
 
             val start: VideoEntity? = when {
                 videoId > 0 -> g.db.videos().get(videoId)
@@ -364,11 +388,24 @@ class PlayerActivity : ComponentActivity() {
             playlistIds = entries.map { it.first }
             val explicitStart = intent.getLongExtra(EXTRA_START_MS, -1L)
             intent.removeExtra(EXTRA_START_MS)
-            val resumeAt = if (explicitStart >= 0) explicitStart
-            else start?.takeIf { !fromStart && !it.watched && it.positionMs > 30_000 }?.positionMs ?: 0L
+            // Files outside the library keep their resume point in the play history.
+            val saved: Long = when {
+                fromStart -> 0L
+                start != null -> start.positionMs.takeIf { !start.watched && it >= PlayHistory.RESUME_MIN_MS } ?: 0L
+                explicitUri != null -> g.history.get(explicitUri)?.takeIf { it.resumable }?.positionMs ?: 0L
+                else -> 0L
+            }
+            val startIndex = restoredIndex.takeIf { it in entries.indices } ?: 0
+            val resumeAt = when {
+                explicitStart >= 0 -> explicitStart
+                restoredPosMs >= 0 -> restoredPosMs
+                else -> saved
+            }
+            restoredIndex = -1
+            restoredPosMs = -1L
             resumeNotice = if (resumeAt > 0) resumeAt else null
 
-            player.setMediaItems(entries.map { it.second }, 0, resumeAt)
+            player.setMediaItems(entries.map { it.second }, startIndex, resumeAt)
             openedAt = SystemClock.elapsedRealtime()
             loadFileTech()
             DebugRecorder.event("player", "Opening the video (resume at ${resumeAt / 1000}s, 60 fps ${if (memc.enabled) "on" else "off"})")
@@ -376,6 +413,18 @@ class PlayerActivity : ComponentActivity() {
             player.play()
             startSaver()
         }
+    }
+
+    /**
+     * A file opened from another app (content://) can only be read while that app's permission
+     * lasts. Keep it when the other app allows that, so the file still opens after Android has
+     * closed this app in the background.
+     */
+    private fun keepAccess(intent: Intent) {
+        val data = intent.data ?: return
+        if (data.scheme != "content") return
+        if (intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION == 0) return
+        runCatching { contentResolver.takePersistableUriPermission(data, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     private suspend fun mediaItemFor(v: VideoEntity): MediaItem {
@@ -517,13 +566,28 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun saveProgress(finished: Boolean = false) {
-        val id = currentId() ?: return
-        val dur = player.duration.takeIf { it > 0 } ?: return
+    /**
+     * Remembers where playback is. [final] is for the player closing or going to the background:
+     * the media server is told right away instead of at most every 15 seconds, so the TV or the
+     * next start of the app resumes from the exact spot.
+     */
+    private fun saveProgress(finished: Boolean = false, final: Boolean = false) {
+        if (!::player.isInitialized || player.mediaItemCount == 0) return
+        val dur = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: return
         val pos = player.currentPosition
         val watched = finished || pos >= dur * 0.93
+        val id = currentId()
+        if (id == null) {
+            // A file outside the library: keep its spot in the play history.
+            val item = player.currentMediaItem ?: return
+            val uri = item.localConfiguration?.uri?.toString() ?: item.mediaId
+            val title = item.mediaMetadata.title?.toString().orEmpty()
+            val at = System.currentTimeMillis()
+            g.scope.launch { g.history.save(uri, title, if (watched) 0 else pos, dur, at, watched) }
+            return
+        }
         // App-wide scope so the final save still runs while the activity is being destroyed.
-        val force = finished || watched || !player.isPlaying
+        val force = final || finished || watched || !player.isPlaying
         g.scope.launch {
             val at = System.currentTimeMillis()
             g.db.videos().savePlayback(id, if (watched) 0 else pos, dur, at, watched)
@@ -1102,15 +1166,20 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        saveProgress(final = true)
+    }
+
     override fun onStop() {
         super.onStop()
-        saveProgress()
+        saveProgress(final = true)
         if (!isInPictureInPictureMode) player.pause()
     }
 
     override fun onDestroy() {
         com.jainz.memc.core.Compat.unwatchHeat(this, thermalListener)
-        saveProgress()
+        saveProgress(final = true)
         saver?.cancel()
         glasses?.stop()
         glasses = null
@@ -1147,5 +1216,7 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_STEREO = "stereo"
         const val EXTRA_START_MS = "start_ms"
         const val EXTRA_NO_AUTO_HDR = "no_auto_hdr"
+        private const val STATE_INDEX = "resume_index"
+        private const val STATE_POS = "resume_pos"
     }
 }

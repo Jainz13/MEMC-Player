@@ -3,6 +3,10 @@
 package com.jainz.memc.ui.components
 
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
@@ -60,7 +64,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.jainz.memc.ui.theme.Palette
 
-val CardShape = RoundedCornerShape(10.dp)
+val CardShape = RoundedCornerShape(14.dp)
 
 /** Artwork with a soft gradient placeholder that shows the title until the image loads. */
 @Composable
@@ -120,8 +124,8 @@ fun OverlayIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
             .padding(2.dp)
             .tvFocusRing(CircleShape)
             .clip(CircleShape)
-            .background(Color(0x990B0D10))
-            .border(1.dp, Color(0x1FFFFFFF), CircleShape)
+            .background(Color(0x8C1C1C1E))
+            .border(0.5.dp, Color(0x33FFFFFF), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
@@ -235,19 +239,23 @@ fun LandscapeCard(
     }
 }
 
+/** Watch progress as a thin rounded capsule inset from the card's bottom edge, like the iOS TV app. */
 @Composable
 fun ProgressStrip(progress: Float, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(3.dp)
-            .background(Color(0x66000000))
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(Color(0x59FFFFFF))
     ) {
         Box(
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .background(Palette.Accent)
+                .clip(CircleShape)
+                .background(Color.White)
         )
     }
 }
@@ -257,14 +265,15 @@ fun WatchedTick(modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(20.dp)
-            .background(Palette.Accent, CircleShape),
+            .background(Palette.Accent, CircleShape)
+            .border(1.5.dp, Color.Black.copy(alpha = 0.25f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Filled.Check, null, tint = Color.Black, modifier = Modifier.size(14.dp))
     }
 }
 
-/** A titled horizontal row of cards. */
+/** A titled horizontal row of cards, with an iOS-style "See All" on the right. */
 @Composable
 fun Shelf(
     title: String,
@@ -272,7 +281,7 @@ fun Shelf(
     onSeeAll: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    Column(modifier.padding(top = 22.dp)) {
+    Column(modifier.padding(top = 26.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -280,12 +289,14 @@ fun Shelf(
                 .padding(horizontal = 20.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (onSeeAll != null) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Palette.TextDim)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Palette.TextDim, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.weight(1f))
+                Text("See All", style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
             }
         }
-        Spacer(Modifier.height(if (BuildConfig.TV) 4.dp else 10.dp))
+        Spacer(Modifier.height(if (BuildConfig.TV) 4.dp else 12.dp))
         LazyRow(
             // On TV the selected card grows a little: leave room so its ring isn't cut off.
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (BuildConfig.TV) 8.dp else 0.dp),
@@ -398,14 +409,60 @@ fun CastShelf(cast: List<com.jainz.memc.data.db.CastMember>) {
     }
 }
 
+/** Grouped-list section header in the iOS Settings style: small grey capitals above an inset card. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.2.sp),
         color = Palette.TextDim,
-        modifier = modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = modifier.padding(start = 32.dp, end = 20.dp, top = 22.dp, bottom = 7.dp),
     )
+}
+
+/** The iOS back button: a chevron and a word in the tint colour. */
+@Composable
+fun IosBackButton(onClick: () -> Unit, label: String = "Back", tint: Color = Palette.Accent) {
+    Row(
+        Modifier
+            .heightIn(min = 44.dp)
+            .tvFocusRing(RoundedCornerShape(10.dp), 1f)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(start = 6.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = tint, modifier = Modifier.size(22.dp))
+        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.bodyLarge, color = tint, maxLines = 1)
+    }
+}
+
+/**
+ * iOS navigation header: the back button on its own row, then the page's large title.
+ * [actions] sit on the right of the back row.
+ */
+@Composable
+fun LargeTitleHeader(
+    title: String,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    backLabel: String = "Back",
+    actions: @Composable () -> Unit = {},
+) {
+    Column(modifier.fillMaxWidth().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) IosBackButton(onBack, backLabel)
+            Spacer(Modifier.weight(1f))
+            actions()
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
+        )
+    }
 }
 
 @Composable
