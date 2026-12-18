@@ -40,6 +40,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -130,7 +132,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class PanelTab(val label: String) { AUDIO("Audio"), SUBTITLES("Subtitles"), VIDEO("Video") }
+private enum class PanelTab(val label: String) { MOTION("60 fps"), AUDIO("Audio"), SUBTITLES("Subtitles"), VIDEO("Video") }
+
+/** Tabs shown in the side panel. The TV build has no frame interpolation, so no 60 fps tab. */
+private val panelTabs: List<PanelTab> get() = if (BuildConfig.TV) PanelTab.entries - PanelTab.MOTION else PanelTab.entries
 
 private fun zoomToMode(zoom: Int) = when (zoom) {
     1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -191,6 +196,8 @@ fun PlayerScreen(
     }
 
     var memcActive by remember { mutableStateOf(false) }
+    // What the 60 fps button shows: the setting, not whether frames are being made right now.
+    var memcOn by remember { mutableStateOf(memc.enabled) }
     // Geometry: aspect-ratio override (null = the video's own) and zoom (1 = no zoom).
     var aspect by remember { mutableStateOf<Float?>(null) }
     var naturalAspect by remember { mutableFloatStateOf(0f) }
@@ -602,6 +609,25 @@ fun PlayerScreen(
                         }
                         poke()
                     }
+                    if (!BuildConfig.TV) {
+                        // Tap: 60 fps on/off. Long press: the 60 fps settings (rate, quality, export).
+                        MotionPill(
+                            on = memcOn && memcAvailable,
+                            active = memcActive,
+                            onClick = {
+                                if (!memcAvailable) {
+                                    flash("60 fps isn't available for this video")
+                                } else {
+                                    val next = !memc.enabled
+                                    memcOn = next
+                                    onMemcChange(next, memc.targetFps, memc.quality)
+                                    flash(if (next) "60 fps on" else "60 fps off")
+                                }
+                                poke()
+                            },
+                            onLongClick = { panel = PanelTab.MOTION },
+                        )
+                    }
                     BarIcon(Icons.Filled.ClosedCaption, "Subtitles") { panel = PanelTab.SUBTITLES }
                     BarIcon(Icons.Filled.Audiotrack, "Audio") { panel = PanelTab.AUDIO }
                     if (threeD != null) {
@@ -797,7 +823,7 @@ fun PlayerScreen(
                     .padding(top = 12.dp, start = 16.dp, end = 16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PanelTab.entries.forEach { t ->
+                    panelTabs.forEach { t ->
                         FilterChip(
                             selected = t == openTab,
                             onClick = { panel = t },
@@ -815,6 +841,17 @@ fun PlayerScreen(
                 }
                 LazyColumn(Modifier.weight(1f).padding(top = 8.dp).focusRequester(panelFocus).focusGroup()) {
                     when (openTab) {
+                        PanelTab.MOTION -> item {
+                            MotionTab(
+                                memc = memc,
+                                memcAvailable = memcAvailable,
+                                onMemcChange = { on, fps, q ->
+                                    memcOn = on
+                                    onMemcChange(on, fps, q)
+                                },
+                                onExport = onExport,
+                            )
+                        }
                         PanelTab.AUDIO -> item { AudioTab(state) }
                         PanelTab.SUBTITLES -> item {
                             SubtitlesTab(state, subScale) {
@@ -1241,7 +1278,25 @@ private fun VideoTab(
             }
         }
 
-        if (!BuildConfig.TV) {
+        PanelHeading("Now playing")
+        playbackInfo(state).forEach { (k, value) ->
+            Row(Modifier.padding(vertical = 3.dp)) {
+                Text(k, style = MaterialTheme.typography.bodySmall, color = Palette.TextFaint, modifier = Modifier.width(110.dp))
+                Text(value, style = MaterialTheme.typography.bodySmall, color = Color.White)
+            }
+        }
+    }
+}
+
+/** The 60 fps (MEMC) settings: on/off, target rate, quality, export and stats. */
+@Composable
+private fun MotionTab(
+    memc: MemcControl,
+    memcAvailable: Boolean,
+    onMemcChange: (Boolean, Int, Int) -> Unit,
+    onExport: () -> Unit,
+) {
+    Column {
         PanelHeading("Smooth motion (MEMC)")
         var on by remember { mutableStateOf(memc.enabled) }
         var fps by remember { mutableIntStateOf(memc.targetFps) }
@@ -1317,14 +1372,42 @@ private fun VideoTab(
             color = Palette.TextFaint,
         )
 
-        }
-        PanelHeading("Now playing")
-        playbackInfo(state).forEach { (k, value) ->
-            Row(Modifier.padding(vertical = 3.dp)) {
-                Text(k, style = MaterialTheme.typography.bodySmall, color = Palette.TextFaint, modifier = Modifier.width(110.dp))
-                Text(value, style = MaterialTheme.typography.bodySmall, color = Color.White)
-            }
-        }
+    }
+}
+
+/** Top-bar 60 fps switch: amber when on. Tap toggles, long press opens its settings. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MotionPill(on: Boolean, active: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Row(
+        Modifier
+            .padding(horizontal = 4.dp)
+            .height(36.dp)
+            .tvFocusRing(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (on) Palette.Accent else Color(0xCC15181D))
+            .border(1.dp, if (on) Color.Transparent else Color(0x1FFFFFFF), RoundedCornerShape(18.dp))
+            .combinedClickable(
+                onClickLabel = if (on) "Turn 60 fps off" else "Turn 60 fps on",
+                onLongClickLabel = "60 fps settings",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.Speed,
+            null,
+            tint = if (on) Color.Black else Color.White,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            "60 fps",
+            color = if (on) Color.Black else Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }
 
