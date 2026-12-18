@@ -1,6 +1,6 @@
 package com.jainz.memc.ui.movies
 
-import androidx.compose.material.icons.automirrored.filled.ArrowBackIosNew
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 
 import com.jainz.memc.ui.components.tvFocusRing
 import androidx.compose.ui.text.style.TextOverflow
@@ -286,7 +286,7 @@ fun MovieDetailScreen(nav: NavController, tmdbId: Long) {
         // Floating top bar over the artwork.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp)) {
             RoundIconButton(onClick = { nav.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBackIosNew, "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
             Box {

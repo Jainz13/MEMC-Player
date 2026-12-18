@@ -68,6 +68,7 @@ import com.jainz.memc.player.DeviceCaps
 import com.jainz.memc.ui.components.SectionTitle
 import com.jainz.memc.ui.components.StorageAccessCard
 import com.jainz.memc.ui.theme.Palette
+import com.jainz.memc.ui.theme.IosSwitch
 import kotlinx.coroutines.launch
 
 private val LANGUAGES = listOf(
