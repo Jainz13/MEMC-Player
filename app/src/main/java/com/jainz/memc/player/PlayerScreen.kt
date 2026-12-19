@@ -395,6 +395,24 @@ fun PlayerScreen(
         }
     }
 
+    /** Skip intro shows in the first minutes of an episode from a show in the library. */
+    fun introVisible(): Boolean =
+        state.showId != null && !inPip && !locked && panel == null && !scrubbing &&
+            player.currentMediaItemIndex != introSkippedIndex && state.position in 5_000L..IntroSkip.WINDOW_MS
+
+    fun skipIntro() {
+        val show = state.showId ?: return
+        val len = intro.lengthMs(show)
+        val end = (player.duration - 5_000L).coerceAtLeast(0L)
+        val target = (player.currentPosition + len).coerceAtMost(end)
+        introSkippedIndex = player.currentMediaItemIndex
+        introLanding = target
+        introSkippedAt = android.os.SystemClock.elapsedRealtime()
+        player.seekTo(target)
+        flash("Intro skipped")
+        poke()
+    }
+
     fun togglePlay() {
         if (state.ended) player.seekTo(0)
         if (player.isPlaying) player.pause() else player.play()
@@ -419,8 +437,12 @@ fun PlayerScreen(
                 else -> when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (down) {
-                            togglePlay()
-                            controls = true
+                            // OK skips the intro while its button shows, as on other TV apps.
+                            if (introVisible()) skipIntro()
+                            else {
+                                togglePlay()
+                                controls = true
+                            }
                         }
                         true
                     }
@@ -835,13 +857,9 @@ fun PlayerScreen(
         }
 
         // Skip intro: the first minutes of an episode from a show in the library.
-        val introShow = state.showId
-        val itemIndex = player.currentMediaItemIndex
-        if (introShow != null && !inPip && !locked && panel == null && !scrubbing &&
-            itemIndex != introSkippedIndex && state.position in 5_000L..IntroSkip.WINDOW_MS
-        ) {
+        if (introVisible()) {
             Text(
-                "Skip intro",
+                if (BuildConfig.TV && !controls) "Press OK to skip intro" else "Skip intro",
                 color = Color.Black,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier
@@ -851,17 +869,7 @@ fun PlayerScreen(
                     .tvFocusRing(RoundedCornerShape(12.dp))
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xEEFFFFFF))
-                    .clickable(onClickLabel = "Skip the opening") {
-                        val len = intro.lengthMs(introShow)
-                        val end = (player.duration - 5_000L).coerceAtLeast(0L)
-                        val target = (player.currentPosition + len).coerceAtMost(end)
-                        introSkippedIndex = itemIndex
-                        introLanding = target
-                        introSkippedAt = android.os.SystemClock.elapsedRealtime()
-                        player.seekTo(target)
-                        flash("Intro skipped")
-                        poke()
-                    }
+                    .clickable(onClickLabel = "Skip the opening") { skipIntro() }
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
