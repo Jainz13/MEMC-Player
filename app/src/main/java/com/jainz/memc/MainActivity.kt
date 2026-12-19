@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -238,9 +239,20 @@ private fun AppRoot() {
         Row(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
         if (BuildConfig.TV && onTab) {
             // A rail on the left: Left from the first card of any row reaches it, Right goes back.
+            // Same look as the phone's tab bar: dark translucent bar, hairline edge,
+            // filled icon for the open tab and outlined for the rest.
             NavigationRail(
-                containerColor = Palette.Surface,
-                modifier = Modifier.fillMaxHeight().padding(vertical = 0.dp),
+                containerColor = Palette.Bar,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .drawBehind {
+                        drawLine(
+                            Palette.Stroke,
+                            androidx.compose.ui.geometry.Offset(size.width, 0f),
+                            androidx.compose.ui.geometry.Offset(size.width, size.height),
+                            strokeWidth = 1f,
+                        )
+                    },
                 header = {
                     Text(
                         "M", color = Palette.Canvas, style = MaterialTheme.typography.titleMedium,
@@ -255,7 +267,7 @@ private fun AppRoot() {
                     NavigationRailItem(
                         selected = selected,
                         onClick = { go(t.route) },
-                        icon = { Icon(t.icon, t.label) },
+                        icon = { Icon(if (selected) t.icon else t.iconOff, t.label) },
                         label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                         modifier = Modifier.tvFocusRing(RoundedCornerShape(16.dp)),
                         colors = NavigationRailItemDefaults.colors(
