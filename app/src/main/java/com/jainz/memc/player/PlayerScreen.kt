@@ -40,6 +40,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -198,6 +199,22 @@ fun PlayerScreen(
     var memcActive by remember { mutableStateOf(false) }
     // What the 60 fps button shows: the setting, not whether frames are being made right now.
     var memcOn by remember { mutableStateOf(memc.enabled) }
+
+    // Seek bar preview pictures.
+    val preview = remember { SeekPreview(activity.applicationContext) }
+    DisposableEffect(Unit) { onDispose { preview.release() } }
+    var previewBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+
+    // Sleep timer: a time to pause at (elapsed-realtime clock), or the end of this video.
+    var sleepUntil by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var sleepLeftMin by remember { mutableIntStateOf(0) }
+    var sleepAtEnd by remember { mutableStateOf(false) }
+
+    // Skip intro: hidden once used on this episode; seeks soon after it teach the show's intro length.
+    val intro = remember { IntroSkip(activity.applicationContext) }
+    var introSkippedIndex by remember { mutableIntStateOf(-1) }
+    var introSkippedAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var introLanding by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     // Geometry: aspect-ratio override (null = the video's own) and zoom (1 = no zoom).
     var aspect by remember { mutableStateOf<Float?>(null) }
     var naturalAspect by remember { mutableFloatStateOf(0f) }
@@ -239,7 +256,8 @@ fun PlayerScreen(
     LaunchedEffect(Unit) {
         while (true) {
             // The position is only on screen with the controls or the info panel up.
-            if (controls || panel != null || dragging) state.tick()
+            // Also while the skip intro button may show, so it appears and hides on time.
+            if (controls || panel != null || dragging || (state.showId != null && state.position < IntroSkip.WINDOW_MS)) state.tick()
             memcActive = memc.active && memc.enabled
             // The processing pipeline fits each frame inside the screen surface, bars included,
             // so stretching or re-shaping the view changed nothing. Giving the surface the
@@ -276,6 +294,67 @@ fun PlayerScreen(
             delay(7_000)
             onDismissResume()
         }
+    }
+
+    LaunchedEffect(scrubbing, (scrubValue / 2_000f).toInt()) {
+        if (!scrubbing) {
+            previewBitmap = null
+            return@LaunchedEffect
+        }
+        delay(80)
+        val uri = player.currentMediaItem?.localConfiguration?.uri
+        preview.frameAt(uri, scrubValue.toLong())?.let { previewBitmap = it.asImageBitmap() }
+    }
+
+    LaunchedEffect(sleepUntil) {
+        if (sleepUntil <= 0L) {
+            sleepLeftMin = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            val left = sleepUntil - android.os.SystemClock.elapsedRealtime()
+            if (left <= 0L) break
+            sleepLeftMin = ((left + 59_999L) / 60_000L).toInt()
+            delay(minOf(left, 15_000L))
+        }
+        player.pause()
+        sleepUntil = 0L
+        sleepLeftMin = 0
+        controls = true
+        flash("Sleep timer: paused")
+    }
+    LaunchedEffect(sleepAtEnd) { player.pauseAtEndOfMediaItems = sleepAtEnd }
+    LaunchedEffect(state.isPlaying) {
+        val dur = player.duration
+        if (!state.isPlaying && sleepAtEnd && dur > 0 && player.currentPosition >= dur - 2_000L) {
+            sleepAtEnd = false
+            controls = true
+            flash("Sleep timer: paused")
+        }
+    }
+
+    DisposableEffect(player) {
+        val introListener = object : androidx.media3.common.Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: androidx.media3.common.Player.PositionInfo,
+                newPosition: androidx.media3.common.Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason != androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK) return
+                val show = state.showId ?: return
+                if (introSkippedAt == 0L || newPosition.mediaItemIndex != introSkippedIndex) return
+                if (android.os.SystemClock.elapsedRealtime() - introSkippedAt > IntroSkip.LEARN_MS) {
+                    introSkippedAt = 0L
+                    return
+                }
+                // The skip itself lands exactly here; only a later move corrects it.
+                if (newPosition.positionMs == introLanding) return
+                intro.adjust(show, newPosition.positionMs - introLanding)
+                introLanding = newPosition.positionMs
+            }
+        }
+        player.addListener(introListener)
+        onDispose { player.removeListener(introListener) }
     }
 
     fun seekBy(ms: Long) {
@@ -668,6 +747,24 @@ fun PlayerScreen(
                         .displayCutoutPadding()
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
+                    val previewPic = previewBitmap
+                    if (scrubbing && previewPic != null) {
+                        val frac = (scrubValue / state.duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                        Box(
+                            Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            contentAlignment = androidx.compose.ui.BiasAlignment(frac * 1.6f - 0.8f, 0f),
+                        ) {
+                            androidx.compose.foundation.Image(
+                                bitmap = previewPic,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .width(176.dp)
+                                    .height((176f * previewPic.height / previewPic.width.coerceAtLeast(1)).dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(10.dp)),
+                            )
+                        }
+                    }
                     SeekRow(
                         state = state,
                         scrubbing = scrubbing,
@@ -681,6 +778,17 @@ fun PlayerScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BarIcon(Icons.Filled.Lock, "Lock controls") { locked = true; controls = true; poke() }
                         Spacer(Modifier.weight(1f))
+                        if (sleepLeftMin > 0 || sleepAtEnd) {
+                            Text(
+                                if (sleepAtEnd) "Sleep: end of video" else "Sleep: $sleepLeftMin min",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .background(Color(0x33FFFFFF), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
                         if (memcActive) {
                             Text(
                                 "MEMC ${memc.targetFps}",
@@ -724,6 +832,38 @@ fun PlayerScreen(
                 Icons.Filled.LockOpen, "Unlock", 48,
                 Modifier.align(Alignment.CenterStart).padding(start = 24.dp),
             ) { locked = false; poke() }
+        }
+
+        // Skip intro: the first minutes of an episode from a show in the library.
+        val introShow = state.showId
+        val itemIndex = player.currentMediaItemIndex
+        if (introShow != null && !inPip && !locked && panel == null && !scrubbing &&
+            itemIndex != introSkippedIndex && state.position in 5_000L..IntroSkip.WINDOW_MS
+        ) {
+            Text(
+                "Skip intro",
+                color = Color.Black,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .displayCutoutPadding()
+                    .padding(end = 24.dp, bottom = if (controls) 120.dp else 40.dp)
+                    .tvFocusRing(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xEEFFFFFF))
+                    .clickable(onClickLabel = "Skip the opening") {
+                        val len = intro.lengthMs(introShow)
+                        val end = (player.duration - 5_000L).coerceAtLeast(0L)
+                        val target = (player.currentPosition + len).coerceAtMost(end)
+                        introSkippedIndex = itemIndex
+                        introLanding = target
+                        introSkippedAt = android.os.SystemClock.elapsedRealtime()
+                        player.seekTo(target)
+                        flash("Intro skipped")
+                        poke()
+                    }
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            )
         }
 
         // ---- Format badge and stats (bottom left) ----
@@ -877,6 +1017,27 @@ fun PlayerScreen(
                                 hdrMode = hdrMode,
                                 onHdrMode = onHdrMode,
                                 threeD = threeD,
+                                sleepLeftMin = sleepLeftMin,
+                                sleepAtEnd = sleepAtEnd,
+                                onSleep = { m ->
+                                    when {
+                                        m < 0 -> {
+                                            sleepUntil = 0L
+                                            sleepAtEnd = true
+                                            flash("Pauses at the end of this video")
+                                        }
+                                        m == 0 -> {
+                                            sleepUntil = 0L
+                                            sleepAtEnd = false
+                                            flash("Sleep timer off")
+                                        }
+                                        else -> {
+                                            sleepAtEnd = false
+                                            sleepUntil = android.os.SystemClock.elapsedRealtime() + m * 60_000L
+                                            flash("Pauses in $m min")
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
@@ -1091,6 +1252,33 @@ private fun SubtitlesTab(state: PlayerState, scale: Float, onScale: (Float) -> U
     Column {
         PanelHeading("Subtitle track")
         TrackList(state, C.TRACK_TYPE_TEXT)
+        val delayMs = state.subtitleDelayMs
+        PanelHeading(
+            if (delayMs == 0L) "Timing  ·  in sync"
+            else "Timing  ·  " + String.format(java.util.Locale.US, "%+.2f s", delayMs / 1000f)
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            listOf(-1_000L to "−1 s", -250L to "−0.25 s", 250L to "+0.25 s", 1_000L to "+1 s").forEach { (step, label) ->
+                FilterChip(
+                    selected = false,
+                    onClick = { state.setSubtitleDelay((delayMs + step).coerceIn(-30_000L, 30_000L)) },
+                    label = { Text(label) },
+                )
+            }
+            FilterChip(
+                selected = delayMs == 0L,
+                onClick = { state.setSubtitleDelay(0L) },
+                label = { Text("Reset") },
+            )
+        }
+        Text(
+            "Plus shows the subtitles later, minus shows them earlier. Resets for each video.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.TextFaint,
+        )
         PanelHeading("Size  ${(scale * 100).roundToInt()}%")
         Slider(
             value = scale,
@@ -1162,6 +1350,9 @@ private fun VideoTab(
     hdrMode: Int,
     onHdrMode: (Int) -> Unit,
     threeD: ThreeDUi?,
+    sleepLeftMin: Int = 0,
+    sleepAtEnd: Boolean = false,
+    onSleep: (Int) -> Unit = {},
 ) {
     val player = state.player
     Column {
@@ -1267,6 +1458,30 @@ private fun VideoTab(
         }
 
         }
+        PanelHeading(
+            when {
+                sleepAtEnd -> "Sleep timer  ·  end of video"
+                sleepLeftMin > 0 -> "Sleep timer  ·  $sleepLeftMin min left"
+                else -> "Sleep timer"
+            }
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "1 hr", -1 to "End of video").forEach { (m, label) ->
+                FilterChip(
+                    selected = when {
+                        m < 0 -> sleepAtEnd
+                        m == 0 -> !sleepAtEnd && sleepLeftMin == 0
+                        else -> false
+                    },
+                    onClick = { onSleep(m) },
+                    label = { Text(label) },
+                )
+            }
+        }
+
         PanelHeading("Speed")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { sp ->

@@ -79,6 +79,13 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
 
+        // After a library rebuild: put watch progress back on the files found again,
+        // otherwise keep the safety copy current.
+        runCatching {
+            if (g.libraryBackup.restorePending) g.libraryBackup.restoreWatch(g.db)
+            else g.libraryBackup.snapshot(g.db)
+        }
+
         g.settings.lastScanAt.set(System.currentTimeMillis())
         return Result.success(workDataOf(KEY_MESSAGE to message))
     }

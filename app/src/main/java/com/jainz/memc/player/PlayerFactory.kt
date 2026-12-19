@@ -39,7 +39,8 @@ object PlayerFactory {
         picture: PictureControl? = null,
         hdrMode: Int = settings.hdrMode.value,
     ): ExoPlayer {
-        val renderers = DefaultRenderersFactory(context)
+        // Subtitle renderers can be shifted earlier or later (SubtitleSync).
+        val renderers = SyncedRenderersFactory(context)
             .setMediaCodecSelector(HdrMode.codecSelector(hdrMode))
             // Normally the phone's own decoders first and FFmpeg only for formats they can't handle;
             // "Always use FFmpeg for audio" flips that for audio.

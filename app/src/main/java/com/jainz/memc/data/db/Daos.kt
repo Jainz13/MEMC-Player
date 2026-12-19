@@ -8,6 +8,17 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** What the library backup keeps for each video: enough to find the file again and its progress. */
+data class WatchRow(
+    val uri: String,
+    val fileName: String,
+    val size: Long,
+    val positionMs: Long,
+    val durationMs: Long,
+    val lastPlayedAt: Long,
+    val watched: Boolean,
+)
+
 const val CARD_SELECT = """
     SELECT v.*,
         COALESCE(m.title, s.name, v.parsedTitle) AS title,
@@ -60,6 +71,12 @@ interface VideoDao {
 
     @Query("SELECT * FROM videos WHERE id = :id")
     fun observe(id: Long): Flow<VideoEntity?>
+
+    @Query("SELECT * FROM videos WHERE fileName = :fileName AND size = :size LIMIT 1")
+    suspend fun byNameAndSize(fileName: String, size: Long): VideoEntity?
+
+    @Query("SELECT uri, fileName, size, positionMs, durationMs, lastPlayedAt, watched FROM videos WHERE positionMs > 0 OR watched = 1 OR lastPlayedAt > 0")
+    suspend fun watchState(): List<WatchRow>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(list: List<VideoEntity>)

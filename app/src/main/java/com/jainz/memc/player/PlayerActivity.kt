@@ -218,6 +218,8 @@ class PlayerActivity : ComponentActivity() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 loadFileTech()
+                // Each file has its own subtitle timing.
+                state.setSubtitleDelay(0)
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     // The previous item played to the end.
                     val prev = player.previousMediaItemIndex
@@ -592,6 +594,8 @@ class PlayerActivity : ComponentActivity() {
             val at = System.currentTimeMillis()
             g.db.videos().savePlayback(id, if (watched) 0 else pos, dur, at, watched)
             reportToServer(id, if (watched) 0 else pos, dur, watched, at, force)
+            // Keep the library's safety copy in step when playback stops.
+            if (final || finished) runCatching { g.libraryBackup.snapshot(g.db) }
         }
     }
 
@@ -622,8 +626,12 @@ class PlayerActivity : ComponentActivity() {
 
     /** The library's tags for the playing file, so the HDR badge works when the stream is vague. */
     private fun loadFileTech() {
-        val id = currentId() ?: return
-        lifecycleScope.launch { state.fileTech = g.db.videos().get(id)?.tech.orEmpty() }
+        val id = currentId() ?: run { state.showId = null; return }
+        lifecycleScope.launch {
+            val v = g.db.videos().get(id)
+            state.fileTech = v?.tech.orEmpty()
+            state.showId = v?.showId
+        }
     }
 
     private fun recordTech() {
