@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.jainz.memc.core.LibraryBackup
 
 @Database(
     entities = [
@@ -22,7 +24,14 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "library.db")
+                // A rebuild is the last resort; LibraryBackup then puts the shares and the
+                // watch progress back (see MemcApp and ScanWorker).
                 .fallbackToDestructiveMigration(dropAllTables = true)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
+                        LibraryBackup.markRebuilt(context.applicationContext)
+                    }
+                })
                 .build()
     }
 }

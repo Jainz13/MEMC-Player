@@ -17,6 +17,7 @@ import com.jainz.memc.data.tmdb.TmdbClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Simple manual dependency container: one instance of each service for the whole app. */
 class AppGraph(context: Context) {
@@ -26,6 +27,8 @@ class AppGraph(context: Context) {
     val tmdb = TmdbClient(settings)
     /** Resume points for videos that are not in the library. */
     val history = com.jainz.memc.core.PlayHistory(context)
+    /** Safety copy of the shares and watch progress, in case an update rebuilds the library. */
+    val libraryBackup = com.jainz.memc.core.LibraryBackup(context)
     /** Background scope for small writes that must outlive a screen (e.g. saving playback position). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
@@ -49,8 +52,19 @@ class MemcApp : Application(), SingletonImageLoader.Factory {
         DebugRecorder.resume(this)
         // Automatic backups to network shares (no-op when none are set up).
         runCatching { com.jainz.memc.data.transfer.SyncWorker.schedule(this) }
-        if (graph.settings.scanOnStart.value) {
-            ScanWorker.enqueue(this, onlyIfStale = true)
+        val g = graph
+        if (g.libraryBackup.restorePending) {
+            // An update rebuilt the library: put the shares back, then rescan so the watch
+            // progress can be matched to the files again.
+            g.scope.launch {
+                runCatching { g.libraryBackup.restoreSources(g.db) }
+                ScanWorker.enqueue(this@MemcApp)
+            }
+        } else {
+            g.scope.launch { runCatching { g.libraryBackup.snapshot(g.db) } }
+            if (g.settings.scanOnStart.value) {
+                ScanWorker.enqueue(this, onlyIfStale = true)
+            }
         }
     }
 

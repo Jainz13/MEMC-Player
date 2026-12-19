@@ -38,6 +38,16 @@ class PlayerState(val player: ExoPlayer) {
     var videoDecoder by mutableStateOf<String?>(null)
     var audioDecoder by mutableStateOf<String?>(null)
     var speed by mutableStateOf(1f)
+    /** The library show this episode belongs to, or null for a movie or a loose file. */
+    var showId by mutableStateOf<Long?>(null)
+    /** Subtitle timing for this video: positive shows them later, negative earlier. */
+    var subtitleDelayMs by mutableLongStateOf(0L)
+        private set
+
+    fun setSubtitleDelay(ms: Long) {
+        subtitleDelayMs = ms
+        SubtitleSync.delayUs = ms * 1000L
+    }
     // Kept as Compose state so the screen redraws the moment the format is known (the HDR /
     // Dolby Vision badge depends on it). Declared up here: it must exist before init runs sync().
     private var videoFormatSeen by mutableStateOf<Format?>(null)
