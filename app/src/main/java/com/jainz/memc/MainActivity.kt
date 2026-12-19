@@ -1,6 +1,24 @@
 package com.jainz.memc
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.jainz.memc.ui.components.tvFocusRing
 import androidx.compose.material.icons.filled.Settings
@@ -76,7 +94,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Palette.Canvas.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
         setContent { MemcTheme { AppRoot() } }
@@ -93,16 +111,64 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+/** A bottom tab: filled icon when selected, outlined otherwise (as iOS tab bars do). */
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val iconOff: ImageVector = icon)
 
 private val tabs = listOf(
-    Tab(Routes.HOME, "Home", Icons.Filled.Home),
-    Tab(Routes.MOVIES, "Movies", Icons.Filled.Movie),
-    Tab(Routes.SHOWS, "Shows", Icons.Filled.Tv),
-    Tab(Routes.LIBRARY, "Library", Icons.Filled.Folder),
-    Tab(Routes.EXPLORE, "Discover", Icons.Filled.Explore),
-    Tab(Routes.SEARCH, "Search", Icons.Filled.Search),
+    Tab(Routes.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    Tab(Routes.MOVIES, "Movies", Icons.Filled.Movie, Icons.Outlined.Movie),
+    Tab(Routes.SHOWS, "Shows", Icons.Filled.Tv, Icons.Outlined.Tv),
+    Tab(Routes.LIBRARY, "Library", Icons.Filled.Folder, Icons.Outlined.Folder),
+    Tab(Routes.EXPLORE, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore),
+    Tab(Routes.SEARCH, "Search", Icons.Filled.Search, Icons.Outlined.Search),
 )
+
+/**
+ * iOS-style tab bar: translucent dark bar with a hairline on top, icon over a small label,
+ * tinted when selected, no Material pill.
+ */
+@Composable
+private fun IosTabBar(tabs: List<Tab>, isSelected: (Tab) -> Boolean, onSelect: (Tab) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Palette.Bar)
+            .navigationBarsPadding()
+    ) {
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Stroke))
+        Row(Modifier.fillMaxWidth().height(54.dp)) {
+            tabs.forEach { t ->
+                val selected = isSelected(t)
+                val tint = if (selected) Palette.Accent else Palette.TextDim
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(
+                            selected = selected,
+                            onClick = { onSelect(t) },
+                            role = Role.Tab,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        )
+                        .padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(if (selected) t.icon else t.iconOff, null, tint = tint, modifier = Modifier.size(26.dp))
+                    Text(
+                        t.label,
+                        color = tint,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 object Routes {
     const val HOME = "home"
@@ -154,30 +220,17 @@ private fun AppRoot() {
         bottomBar = {
             // TV: the tabs live in a rail on the left instead (see below).
             if (onTab && !BuildConfig.TV) {
-                NavigationBar(containerColor = Palette.Canvas.copy(alpha = 0.96f), tonalElevation = 0.dp) {
-                    shownTabs.forEach { t ->
-                        val selected = current?.hierarchy?.any { it.route == t.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                nav.navigate(t.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(t.icon, t.label) },
-                            label = { Text(t.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Palette.Accent,
-                                selectedTextColor = Palette.Accent,
-                                indicatorColor = Palette.AccentDim,
-                                unselectedIconColor = Palette.TextDim,
-                                unselectedTextColor = Palette.TextDim,
-                            ),
-                        )
-                    }
-                }
+                IosTabBar(
+                    tabs = shownTabs,
+                    isSelected = { t -> current?.hierarchy?.any { it.route == t.route } == true },
+                    onSelect = { t ->
+                        nav.navigate(t.route) {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
             }
         },
     ) { padding ->

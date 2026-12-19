@@ -10,6 +10,12 @@ on:
       - "tools/**"
       - "docs/**"
       - "*.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "tools/**"
+      - "docs/**"
+      - "*.md"
   workflow_dispatch:
 
 concurrency:

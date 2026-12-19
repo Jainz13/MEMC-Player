@@ -67,6 +67,14 @@ fun SearchScreen(nav: NavController) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
+            Text(
+                "Search",
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 12.dp),
+            )
+        }
+        item {
+            // iOS search field: grey rounded box with a magnifier, no underline.
             TextField(
                 value = query,
                 onValueChange = { query = it },
@@ -76,17 +84,19 @@ fun SearchScreen(nav: NavController) {
                     if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Palette.Surface,
-                    unfocusedContainerColor = Palette.Surface,
+                    focusedContainerColor = Palette.SurfaceHigh,
+                    unfocusedContainerColor = Palette.SurfaceHigh,
+                    focusedLeadingIconColor = Palette.TextDim,
+                    unfocusedLeadingIconColor = Palette.TextDim,
+                    cursorColor = Palette.Accent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
                     .focusRequester(focus),
             )
         }

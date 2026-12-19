@@ -1,5 +1,7 @@
 package com.jainz.memc.ui.library
 
+import com.jainz.memc.ui.theme.IosSwitch
+
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -109,7 +111,7 @@ fun ShareDialog(
                         Text("Add to library", style = MaterialTheme.typography.bodyMedium)
                         Text("Scan for movies and shows", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
                     }
-                    Switch(indexed, { indexed = it })
+                    IosSwitch(indexed, { indexed = it })
                 }
                 if (status != null) {
                     Text(

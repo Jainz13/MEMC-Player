@@ -24,6 +24,8 @@ class AppGraph(context: Context) {
     val db = AppDatabase.create(context)
     val smb = SmbPool(db)
     val tmdb = TmdbClient(settings)
+    /** Resume points for videos that are not in the library. */
+    val history = com.jainz.memc.core.PlayHistory(context)
     /** Background scope for small writes that must outlive a screen (e.g. saving playback position). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }

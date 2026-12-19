@@ -1,5 +1,7 @@
 package com.jainz.memc.ui.movies
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+
 import com.jainz.memc.ui.components.tvFocusRing
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.heightIn
@@ -138,7 +140,7 @@ fun MovieDetailScreen(nav: NavController, tmdbId: Long) {
 
             if (primary != null) {
                 item {
-                    val resume = primary.positionMs > 30_000 && !primary.watched
+                    val resume = primary.positionMs >= com.jainz.memc.core.PlayHistory.RESUME_MIN_MS && !primary.watched
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
@@ -284,7 +286,7 @@ fun MovieDetailScreen(nav: NavController, tmdbId: Long) {
         // Floating top bar over the artwork.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp)) {
             RoundIconButton(onClick = { nav.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
             Box {

@@ -1,5 +1,7 @@
 package com.jainz.memc.ui.shows
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+
 import com.jainz.memc.BuildConfig
 import com.jainz.memc.ui.components.tvFocusRing
 import com.jainz.memc.ui.components.DeleteVideosDialog
@@ -98,7 +100,7 @@ fun ShowDetailScreen(nav: NavController, tmdbId: Long) {
     // Next episode to watch across all seasons: the first one in progress or not yet watched.
     val nextUp by produceState<VideoCard?>(null, tmdbId, episodes) {
         val all = g.db.videos().allEpisodes(tmdbId)
-        value = all.firstOrNull { it.video.positionMs > 30_000 && !it.video.watched }
+        value = all.firstOrNull { it.video.positionMs >= com.jainz.memc.core.PlayHistory.RESUME_MIN_MS && !it.video.watched }
             ?: all.firstOrNull { !it.video.watched }
             ?: all.firstOrNull()
     }
@@ -149,7 +151,7 @@ fun ShowDetailScreen(nav: NavController, tmdbId: Long) {
             nextUp?.let { n ->
                 item {
                     val v = n.video
-                    val resume = v.positionMs > 30_000 && !v.watched
+                    val resume = v.positionMs >= com.jainz.memc.core.PlayHistory.RESUME_MIN_MS && !v.watched
                     Button(
                         onClick = { Play.video(context, v.id) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).height(48.dp),
@@ -220,7 +222,7 @@ fun ShowDetailScreen(nav: NavController, tmdbId: Long) {
 
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp)) {
             RoundIconButton(onClick = { nav.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
             Box {

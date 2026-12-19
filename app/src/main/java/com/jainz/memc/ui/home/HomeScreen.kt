@@ -74,6 +74,17 @@ import com.jainz.memc.ui.components.Shelf
 import com.jainz.memc.ui.theme.Palette
 import kotlinx.coroutines.delay
 
+/** One card in Continue Watching: a library video or a file outside the library. */
+private data class ContinueEntry(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val backdrop: String?,
+    val progress: Float,
+    val playedAt: Long,
+    val play: (android.content.Context) -> Unit,
+)
+
 private data class Featured(
     val title: String,
     val backdrop: String?,
@@ -92,6 +103,8 @@ fun HomeScreen(nav: NavController) {
     val movies by remember { g.db.meta().movies() }.collectAsStateWithLifecycle(emptyList())
     val shows by remember { g.db.meta().shows() }.collectAsStateWithLifecycle(emptyList())
     val continueWatching by remember { g.db.videos().continueWatching() }.collectAsStateWithLifecycle(emptyList())
+    // Files outside the library (opened from a file manager, a share folder, a download).
+    val history by g.history.entries.collectAsStateWithLifecycle()
     val recentEpisodes by remember { g.db.videos().recentEpisodes() }.collectAsStateWithLifecycle(emptyList())
     val unidentified by remember { g.db.videos().unidentified() }.collectAsStateWithLifecycle(emptyList())
     val count by remember { g.db.videos().observeCount() }.collectAsStateWithLifecycle(-1)
@@ -103,6 +116,35 @@ fun HomeScreen(nav: NavController) {
     val recentShows = remember(shows) { shows.sortedByDescending { it.addedAt } }
     val featured = remember(recentMovies, recentShows) { buildFeatured(recentMovies, recentShows) }
 
+    // Library videos and files outside the library, newest first, so the video you were
+    // last watching is always the first card.
+    val resumeList = remember(continueWatching, history) {
+        val libraryUris = continueWatching.mapTo(HashSet()) { it.video.uri }
+        val lib = continueWatching.map { c ->
+            val v = c.video
+            ContinueEntry(
+                key = "v${v.id}",
+                title = c.title,
+                subtitle = listOfNotNull(Format.episodeCode(v.season, v.episode).ifBlank { null }, Format.left(v)).joinToString(" · "),
+                backdrop = Tmdb.backdrop(c.backdrop),
+                progress = Format.progress(v),
+                playedAt = v.lastPlayedAt,
+                play = { ctx -> Play.video(ctx, v.id) },
+            )
+        }
+        val outside = history.filter { it.resumable && it.uri !in libraryUris }.map { h ->
+            ContinueEntry(
+                key = "h${h.uri}",
+                title = h.title,
+                subtitle = Format.leftMs(h.positionMs, h.durationMs) ?: "",
+                backdrop = null,
+                progress = h.progress,
+                playedAt = h.playedAt,
+                play = { ctx -> Play.uri(ctx, h.uri, h.title) },
+            )
+        }
+        (lib + outside).sortedByDescending { it.playedAt }.take(20)
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             if (featured.isNotEmpty()) Hero(featured, nav) else PlainHeader(nav)
@@ -148,20 +190,16 @@ fun HomeScreen(nav: NavController) {
             item { TmdbSetupCard() }
         }
 
-        if (continueWatching.isNotEmpty()) {
+        if (resumeList.isNotEmpty()) {
             item {
                 Shelf("Continue Watching") {
-                    items(continueWatching, key = { it.video.id }) { c ->
-                        val v = c.video
+                    items(resumeList, key = { it.key }) { e ->
                         LandscapeCard(
-                            url = Tmdb.backdrop(c.backdrop),
-                            title = c.title,
-                            subtitle = listOfNotNull(
-                                Format.episodeCode(v.season, v.episode).ifBlank { null },
-                                Format.left(v),
-                            ).joinToString(" · "),
-                            progress = Format.progress(v),
-                            onClick = { Play.video(context, v.id) },
+                            url = e.backdrop,
+                            title = e.title,
+                            subtitle = e.subtitle.ifBlank { null },
+                            progress = e.progress,
+                            onClick = { e.play(context) },
                         )
                     }
                 }
@@ -248,7 +286,7 @@ private fun buildFeatured(movies: List<MovieItem>, shows: List<ShowItem>): List<
             addedAt = it.addedAt,
             route = Routes.movie(it.movie.tmdbId),
             videoId = it.videoId,
-            resume = it.positionMs > 30_000 && !it.watched,
+            resume = it.positionMs >= com.jainz.memc.core.PlayHistory.RESUME_MIN_MS && !it.watched,
         )
     }
     val s = shows.filter { it.show.backdropPath != null }.take(3).map {
@@ -349,7 +387,7 @@ private fun PlainHeader(nav: NavController) {
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Home", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+        Text("Home", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
         TopActions(nav)
     }
 }

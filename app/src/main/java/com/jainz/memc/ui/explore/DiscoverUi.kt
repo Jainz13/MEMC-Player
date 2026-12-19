@@ -1,5 +1,7 @@
 package com.jainz.memc.ui.explore
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -155,7 +157,7 @@ private fun SearchHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = Palette.Accent) }
         } else {
             Box(
                 Modifier.padding(start = 4.dp, end = 10.dp).size(42.dp).clip(RoundedCornerShape(12.dp))

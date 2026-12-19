@@ -1,5 +1,7 @@
 package com.jainz.memc.ui.transfer
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +111,7 @@ fun ShareFolderPicker(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {
                             if (path.isBlank()) source = null else path = path.substringBeforeLast('/', "")
-                        }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up") }
+                        }) { Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Up", tint = Palette.Accent) }
                         Text(if (path.isBlank()) "Back to the shares" else "Up one folder", color = Palette.TextDim)
                         Box(Modifier.weight(1f))
                         IconButton(onClick = { naming = suggestedName ?: "" }) {
